@@ -17,8 +17,8 @@ import {
   type NotifItem,
 } from "@/lib/notifications";
 
-/** Polling interval in ms — check for new notifications every 15 seconds */
-const POLL_INTERVAL = 15_000;
+/** Polling interval in ms — check for new notifications once a minute (paused while the tab is hidden) */
+const POLL_INTERVAL = 60_000;
 
 /** A team member's role (e.g. "Operations Manager"), taken from the cached team list. */
 function memberRole(s: DemoSession | null): string | undefined {
@@ -110,16 +110,25 @@ export default function TopAppBar({
       setLoading(false);
     })();
 
-    pollRef.current = setInterval(async () => {
-      if (!active) return;
+    let last = Date.now();
+    const poll = async () => {
+      if (!active || document.hidden) return;
+      last = Date.now();
       const data = await fetchNotifications();
       if (!active) return;
       setAllNotifs(data);
-    }, POLL_INTERVAL);
+    };
+    pollRef.current = setInterval(poll, POLL_INTERVAL);
+    // Coming back to the tab: refresh once if the last check is older than the interval.
+    const onVisible = () => {
+      if (!document.hidden && Date.now() - last >= POLL_INTERVAL) void poll();
+    };
+    document.addEventListener("visibilitychange", onVisible);
 
     return () => {
       active = false;
       if (pollRef.current) clearInterval(pollRef.current);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 

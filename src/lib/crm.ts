@@ -433,25 +433,36 @@ export async function saveTarget(username: string, t: Target): Promise<void> {
   writeTargets({ ...readTargets(), [username]: t });
 }
 
-/** Re-fetch triggers: other tabs, tab focus/visibility, reconnect, and a 30s fallback poll. */
+/** Re-fetch triggers: other tabs, tab focus/visibility, reconnect, and a 60s fallback poll (skipped while the tab is hidden). */
 export function subscribeCrm(cb: () => void): () => void {
   const onStorage = (e: StorageEvent) => {
     if (e.key === LEADS_KEY || e.key === TARGETS_KEY) cb();
   };
+  // Returning to a tab fires both "focus" and "visibilitychange": only the first one re-fetches.
+  let last = 0;
+  const run = () => {
+    const now = Date.now();
+    if (now - last < 2000) return;
+    last = now;
+    cb();
+  };
   const onVisible = () => {
-    if (document.visibilityState === 'visible') cb();
+    if (document.visibilityState === 'visible') run();
+  };
+  const onTimer = () => {
+    if (document.visibilityState === 'visible') run();
   };
   window.addEventListener('storage', onStorage);
-  window.addEventListener('online', cb);
-  window.addEventListener('focus', cb);
+  window.addEventListener('online', run);
+  window.addEventListener('focus', run);
   document.addEventListener('visibilitychange', onVisible);
   const ch = bc();
   if (ch) ch.onmessage = cb;
-  const timer = window.setInterval(cb, 30000);
+  const timer = window.setInterval(onTimer, 60000);
   return () => {
     window.removeEventListener('storage', onStorage);
-    window.removeEventListener('online', cb);
-    window.removeEventListener('focus', cb);
+    window.removeEventListener('online', run);
+    window.removeEventListener('focus', run);
     document.removeEventListener('visibilitychange', onVisible);
     ch?.close();
     window.clearInterval(timer);
@@ -506,6 +517,66 @@ export const sameMonth = (iso: string, d = new Date()) => {
   return x.getFullYear() === d.getFullYear() && x.getMonth() === d.getMonth();
 };
 
+
+/* ---------- follow-up dates (Sri Lanka time) ---------- */
+const FOLLOW_UP_TZ = 'Asia/Colombo';
+const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: FOLLOW_UP_TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+/** Leads in these statuses never show up in follow-up counts. */
+export const FOLLOW_UP_SKIP: readonly string[] = ['Converted', 'Lost'];
+export type FollowUpBucket = 'today' | 'overdue' | 'tomorrow' | 'week' | 'none';
+
+/** Date part (YYYY-MM-DD) of a moment, in Asia/Colombo. '' when the value is empty or invalid. */
+export function colomboDay(value?: string | number | Date): string {
+  if (value === undefined || value === '') return '';
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(d.getTime()) ? '' : dayFmt.format(d);
+}
+const addDaysToKey = (key: string, n: number) => {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+};
+
+/** today | overdue | tomorrow | week (day 2 to 7 from today) | none (no date, or Converted / Lost). Only the date part is compared. */
+export function followUpBucket(lead: Pick<Lead, 'status' | 'nextFollowUp'>, now: Date = new Date()): FollowUpBucket {
+  if (FOLLOW_UP_SKIP.includes(lead.status)) return 'none';
+  const day = colomboDay(lead.nextFollowUp);
+  if (!day) return 'none';
+  const today = colomboDay(now);
+  if (day < today) return 'overdue';
+  if (day === today) return 'today';
+  if (day === addDaysToKey(today, 1)) return 'tomorrow';
+  if (day <= addDaysToKey(today, 7)) return 'week';
+  return 'none';
+}
+
+export interface FollowUpCounts {
+  today: number;
+  overdue: number;
+  tomorrow: number;
+  /** Every follow-up from tomorrow to 7 days ahead (tomorrow included). */
+  week: number;
+  /** Open leads (not Converted / Lost) with no follow-up date. */
+  none: number;
+}
+export function countFollowUps(leads: Lead[], now: Date = new Date()): FollowUpCounts {
+  const c: FollowUpCounts = { today: 0, overdue: 0, tomorrow: 0, week: 0, none: 0 };
+  for (const l of leads) {
+    if (FOLLOW_UP_SKIP.includes(l.status)) continue;
+    if (!colomboDay(l.nextFollowUp)) {
+      c.none++;
+      continue;
+    }
+    const b = followUpBucket(l, now);
+    if (b === 'today') c.today++;
+    else if (b === 'overdue') c.overdue++;
+    else if (b === 'tomorrow') {
+      c.tomorrow++;
+      c.week++;
+    } else if (b === 'week') c.week++;
+  }
+  return c;
+}
+
 export interface UserMetrics {
   leads: number;
   pendingFollowUps: number;
@@ -517,12 +588,14 @@ export interface UserMetrics {
   magnetsMonth: number;
   salesMonth: number;
   dueToday: number;
+  overdue: number;
+  /** Follow-ups from tomorrow to 7 days ahead. */
+  upcoming: number;
 }
 export function metricsFor(leads: Lead[], username: string): UserMetrics {
   const mine = leads.filter((l) => l.owner === username);
   const calls = leads.flatMap((l) => l.history).filter((h) => !h.system && h.by === username && sameDay(h.at));
-  const eod = new Date();
-  eod.setHours(23, 59, 59, 999);
+  const fu = countFollowUps(mine);
   const monthSales = mine.filter((l) => l.status === 'Converted').flatMap((l) => salesOf(l)).filter((x) => sameMonth(x.convertedAt));
   const converted = mine.filter((l) => l.status === 'Converted' && salesOf(l).some((x) => sameMonth(x.convertedAt)));
   return {
@@ -534,6 +607,8 @@ export function metricsFor(leads: Lead[], username: string): UserMetrics {
     convertedMonth: converted.length,
     magnetsMonth: monthSales.reduce((n, x) => n + magnetsOf(x), 0),
     salesMonth: monthSales.reduce((n, x) => n + (x.total ?? 0), 0),
-    dueToday: mine.filter((l) => !CLOSED_STATUSES.includes(l.status) && l.nextFollowUp && new Date(l.nextFollowUp) <= eod).length,
+    dueToday: fu.today,
+    overdue: fu.overdue,
+    upcoming: fu.week,
   };
 }
