@@ -143,7 +143,7 @@ export function Donut({ data, centerLabel }: { data: { label: string; value: num
   });
   const active = hover !== null ? data[hover] : null;
   return (
-    <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
+    <div className="flex flex-wrap items-center justify-center gap-3">
       <svg viewBox="0 0 140 140" className="size-36 shrink-0">
         {arcs.map((a) => (
           <path
@@ -158,13 +158,13 @@ export function Donut({ data, centerLabel }: { data: { label: string; value: num
         <text x="70" y="68" textAnchor="middle" fontSize="15" fontWeight="700" fill="#0F172A">{active ? active.value : total}</text>
         <text x="70" y="82" textAnchor="middle" fontSize="8" fill="#94A3B8">{active ? active.label : centerLabel ?? 'Total'}</text>
       </svg>
-      <ul className="w-full max-w-[190px] space-y-1.5">
+      <ul className="min-w-[170px] max-w-[220px] flex-1 space-y-1.5">
         {data.map((d) => (
           <li key={d.label} className="flex items-center justify-between gap-3 text-xs">
-            <span className="inline-flex items-center gap-1.5 text-[#475569]">
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[#475569]">
               <span className="size-2.5 rounded-full" style={{ background: d.color }} /> {d.label}
             </span>
-            <span className="font-bold text-[#0F172A]">{d.value} <span className="font-medium text-[#94A3B8]">({Math.round((d.value / total) * 100)}%)</span></span>
+            <span className="whitespace-nowrap font-bold text-[#0F172A]">{d.value} <span className="font-medium text-[#94A3B8]">({Math.round((d.value / total) * 100)}%)</span></span>
           </li>
         ))}
       </ul>

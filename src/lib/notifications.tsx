@@ -1,10 +1,11 @@
 import { apiV1Url } from "@/lib/backendUrl";
-import { Package, ShoppingBag } from "lucide-react";
+import { CalendarClock, Package, ShoppingBag } from "lucide-react";
+import { DEMO_SESSION_KEY } from "@/lib/demoAuth";
 import { getSessionAllowedPages } from "@/lib/roles";
 
 export type NotifItem = {
   id: string;
-  type: "order" | "stock-low" | "stock-out";
+  type: "order" | "stock-low" | "stock-out" | "followup";
   title: string;
   sub: string;
   href: string;
@@ -47,6 +48,8 @@ export async function fetchNotifications(): Promise<NotifItem[]> {
 
   // Only show what the signed-in person can actually open (no order alerts without the Orders page, etc.).
   const allowed = getSessionAllowedPages();
+  // Daily follow-up reminder (kept in this browser, see lib/followUpNotify.ts).
+  if (allowed.includes("/dashboard/leads") || isAdminSession()) items.push(...readFollowUpNotifs());
   const canOrders = allowed.includes("/dashboard/orders");
   const canStock = allowed.includes("/dashboard/products") || allowed.includes("/dashboard/inventory");
   if (!canOrders && !canStock) return items;
@@ -118,12 +121,14 @@ export async function fetchNotifications(): Promise<NotifItem[]> {
 }
 
 export const iconFor = (type: NotifItem["type"]) => {
+  if (type === "followup") return <CalendarClock size={15} color="#E11D48" />;
   if (type === "order") return <ShoppingBag size={15} color="#002B73" />;
   if (type === "stock-out") return <Package size={15} color="#BC0000" />;
   return <Package size={15} color="#D97706" />;
 };
 
 export const dotColor = (type: NotifItem["type"]) => {
+  if (type === "followup") return "#FFE4E6";
   if (type === "order") return "#DAE2FF";
   if (type === "stock-out") return "#FFE4E4";
   return "#FEF3C7";
@@ -176,4 +181,76 @@ export function clearFromDropdown(ids: string[]) {
   ids.forEach((id) => cleared.add(id));
   writeSet(CLEARED_KEY, cleared);
   markRead(ids);
+}
+
+/* ---------- daily follow-up reminders (stored in this browser, per user) ---------- */
+const FOLLOWUP_KEY = "magnify-followup-notifs";
+
+export type StoredFollowUpNotif = {
+  /** Sri Lanka date (YYYY-MM-DD) the reminder was created for. */
+  day: string;
+  today: number;
+  overdue: number;
+  createdAt: string;
+};
+
+function sessionUsername(): string {
+  try {
+    const raw = localStorage.getItem(DEMO_SESSION_KEY);
+    const s = raw ? (JSON.parse(raw) as { username?: string }) : null;
+    return (s?.username ?? "").toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+function isAdminSession(): boolean {
+  try {
+    const raw = localStorage.getItem(DEMO_SESSION_KEY);
+    return (raw ? (JSON.parse(raw) as { role?: string }) : null)?.role === "admin";
+  } catch {
+    return false;
+  }
+}
+
+function readFollowUpStore(): Record<string, StoredFollowUpNotif[]> {
+  if (typeof window === "undefined") return {};
+  try {
+    const parsed = JSON.parse(localStorage.getItem(FOLLOWUP_KEY) || "{}");
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, StoredFollowUpNotif[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Has a follow-up reminder already been created today (Sri Lanka date) for the signed-in person? */
+export function hasFollowUpNotifFor(day: string): boolean {
+  const user = sessionUsername();
+  return (readFollowUpStore()[user] ?? []).some((n) => n.day === day);
+}
+
+export function saveFollowUpNotif(n: StoredFollowUpNotif) {
+  const user = sessionUsername();
+  if (!user) return;
+  const store = readFollowUpStore();
+  store[user] = [...(store[user] ?? []).filter((x) => x.day !== n.day), n].slice(-14);
+  try {
+    localStorage.setItem(FOLLOWUP_KEY, JSON.stringify(store));
+  } catch {
+    /* ignore */
+  }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(NOTIF_EVENT));
+}
+
+function readFollowUpNotifs(): NotifItem[] {
+  const user = sessionUsername();
+  return (readFollowUpStore()[user] ?? []).map((n) => ({
+    id: `followup-${n.day}`,
+    type: "followup" as const,
+    title: "Follow-ups today",
+    sub: `${n.today} due today${n.overdue ? ` · ${n.overdue} overdue` : ""}`,
+    meta: timeAgo(n.createdAt),
+    href: n.today > 0 ? "/dashboard/leads?fu=today" : "/dashboard/leads?fu=overdue",
+    createdAt: n.createdAt,
+  }));
 }

@@ -4,10 +4,10 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Banknote, Boxes, ShoppingBag, TriangleAlert, Truck, UserPlus, type LucideIcon } from 'lucide-react';
 import type { Order } from '@/types/order';
-import { loadReportData, type ReportData } from '@/components/dashboard/reports/reportBuilders';
+import { loadOverviewData, type ReportData } from '@/components/dashboard/reports/reportBuilders';
 import { readTransactions, visibleTransactions } from '@/components/dashboard/finance/financeStore';
 import { readDeliveries } from '@/lib/deliveryStore';
-import { readInventory, refreshInventory } from '@/lib/inventoryStore';
+import { readInventory } from '@/lib/inventoryStore';
 import LeadsOverview from './LeadsOverview';
 import StatCard from '@/components/dashboard/shared/StatCard';
 import { getInventoryStatus } from '@/types/inventory';
@@ -41,6 +41,8 @@ export default function OverviewView() {
   const [allowed, setAllowed] = useState<string[] | null>(null);
   const [isMember, setIsMember] = useState(false);
   const [widgets, setWidgets] = useState<string[] | null>(null);
+  // Bumped when the background cache refreshes (inventory / finance / deliveries) finish, so the cards recompute.
+  const [cacheTick, setCacheTick] = useState(0);
 
   useEffect(() => {
     setAllowed(getSessionAllowedPages());
@@ -59,7 +61,7 @@ export default function OverviewView() {
 
   useEffect(() => {
     let alive = true;
-    Promise.all([loadReportData(), refreshInventory()]).then(([d]) => alive && setData(d));
+    loadOverviewData(() => alive && setCacheTick((t) => t + 1)).then((d) => alive && setData(d));
     return () => {
       alive = false;
     };
@@ -136,7 +138,7 @@ export default function OverviewView() {
     const net = income.reduce((a, b) => a + b, 0) - expense.reduce((a, b) => a + b, 0);
 
     return { labels, revenue, count, income, expense, orderStatus, payments, topProducts, stock, delivery, newCustomers, lowItems, totalRev, net, orderCount: live.length, delivered: delSrc.filter((x) => x.status === 'delivered').length };
-  }, [data]);
+  }, [data, cacheTick]);
 
   const stats: { key: string; label: string; value: string; icon: LucideIcon; tone: string; href: string; note: string }[] = [
     { key: 'stat-orders', label: 'Orders this week', value: String(m.orderCount), icon: ShoppingBag, tone: 'bg-blue-50 text-[#2563EB]', href: '/dashboard/orders', note: 'Excludes canceled' },
