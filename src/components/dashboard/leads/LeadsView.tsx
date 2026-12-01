@@ -2,7 +2,7 @@
 
 import { canDo } from '@/lib/roles';
 import StatCard from '@/components/dashboard/shared/StatCard';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import FollowUpBanner from './FollowUpBanner';
 import { CheckSquare, X, FileText, CheckCircle2, Eye, FileUp, Pencil, Plus, Search, Trash2, Users, CalendarClock, ListChecks } from 'lucide-react';
@@ -98,6 +98,9 @@ export default function LeadsView() {
   const [profile, setProfile] = useState<{ lead: Lead; isNew: boolean } | null>(null);
   const [deleting, setDeleting] = useState<Lead | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  // Blocks a second Add / Save while one is still running (double or triple click created duplicate leads).
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   // Lead that was just converted: opens the Direct Order popup with the client's details.
   const [orderFor, setOrderFor] = useState<Lead | null>(null);
 
@@ -235,12 +238,14 @@ export default function LeadsView() {
   ];
 
   /* ---------- mutations (always re-read from the backend first so other users' edits are not overwritten) ---------- */
-  const mutate = async (fn: (all: Lead[]) => Lead[], msg?: string): Promise<boolean> => {
+  // `fresh` = a list that was fetched a moment ago by the caller, so it is not downloaded a second time.
+  const mutate = async (fn: (all: Lead[]) => Lead[], msg?: string, fresh?: Lead[]): Promise<boolean> => {
     try {
-      const before = await refreshLeads();
+      const before = fresh ?? (await refreshLeads());
       const next = fn(before);
       await syncLeads(before, next);
-      setLeads(await refreshLeads());
+      // syncLeads already saved `next` to the cache; other people's edits arrive with the next refresh.
+      setLeads(next);
       if (msg) addToast(msg, 'success');
       return true;
     } catch (e) {
@@ -275,7 +280,19 @@ export default function LeadsView() {
     });
   };
 
-  const saveProfile = async ({ lead: v, converting }: ProfileSave) => {
+  const saveProfile = async (payload: ProfileSave) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      await saveProfileNow(payload);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  const saveProfileNow = async ({ lead: v, converting }: ProfileSave) => {
     const isNew = profile?.isNew;
     // A phone number can only belong to one lead (checked against the latest data).
     const latest = await refreshLeads();
@@ -311,7 +328,7 @@ export default function LeadsView() {
         }
         return next;
       });
-    }, isNew ? 'Lead added.' : 'Lead saved.');
+    }, isNew ? 'Lead added.' : 'Lead saved.', latest);
     if (!ok) return;
     if (isNew) setPage(1);
     setProfile(null);
@@ -528,6 +545,7 @@ export default function LeadsView() {
         leads={leads}
         onClose={() => setProfile(null)}
         onSave={saveProfile}
+        saving={saving}
         onDelete={(l) => { setProfile(null); setDeleting(l); }}
         onNewOrder={canDo('/dashboard/orders', 'create') ? (l) => { setProfile(null); setOrderFor(l); } : undefined}
       />
