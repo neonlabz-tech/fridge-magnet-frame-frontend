@@ -3,6 +3,8 @@
 import { canDo } from '@/lib/roles';
 import StatCard from '@/components/dashboard/shared/StatCard';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import FollowUpBanner from './FollowUpBanner';
 import { CheckSquare, X, FileText, CheckCircle2, Eye, FileUp, Pencil, Plus, Search, Trash2, Users, CalendarClock, ListChecks } from 'lucide-react';
 import type { DemoSession } from '@/lib/demoAuth';
 import { useToastStore } from '@/store/toastStore';
@@ -12,10 +14,13 @@ import { Skeleton } from '@/components/dashboard/shared/Skeleton';
 import DirectOrderModal from '@/components/dashboard/orders/DirectOrderModal';
 import {
   CLOSED_STATUSES,
+  FOLLOW_UP_SKIP,
   SOURCES,
+  colomboDay,
+  countFollowUps,
+  followUpBucket,
   LEAD_TYPES,
   displayPerson,
-  isInProgress,
   samePhone,
   nextCustomerId,
   nextLeadId,
@@ -59,6 +64,9 @@ const toInput = (d: Date) =>
 const fmt = (iso: string) =>
   new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+type FollowUpFilter = 'all' | 'today' | 'overdue' | 'tomorrow' | 'week' | 'none';
+const parseFu = (v: string): FollowUpFilter => (['today', 'overdue', 'tomorrow', 'week', 'none'].includes(v) ? (v as FollowUpFilter) : 'all');
+
 export default function LeadsView() {
   const { addToast } = useToastStore();
   const [session, setSession] = useState<DemoSession | null>(null);
@@ -71,6 +79,14 @@ export default function LeadsView() {
   const [owner, setOwner] = useState('all');
   const [source, setSource] = useState('all');
   const [type, setType] = useState('all');
+  const searchParams = useSearchParams();
+  const fuParam = searchParams.get('fu') ?? '';
+  const [followUp, setFollowUp] = useState<FollowUpFilter>(parseFu(fuParam));
+  // Banner / bell links change ?fu= while this page is already open.
+  useEffect(() => {
+    setFollowUp(parseFu(fuParam));
+    setPage(1);
+  }, [fuParam]);
   const [dateRange, setDateRange] = useState<'all' | 'today' | 'week' | 'custom'>('all');
   const [from, setFrom] = useState(toInput(new Date()));
   const [to, setTo] = useState(toInput(new Date()));
@@ -170,21 +186,33 @@ export default function LeadsView() {
       if (Number.isNaN(t)) return false;
       return (!start || t >= start.getTime()) && (!end || t <= end.getTime());
     };
+    const matchesFollowUp = (l: Lead) => {
+      if (followUp === 'all') return true;
+      if (followUp === 'none') return !FOLLOW_UP_SKIP.includes(l.status) && !colomboDay(l.nextFollowUp);
+      const b = followUpBucket(l, now);
+      return followUp === 'week' ? b === 'week' || b === 'tomorrow' : b === followUp;
+    };
     return visible.filter(
       (l) =>
         inDate(l.dateAdded) &&
         (status === 'all' || l.status === status) &&
         (source === 'all' || l.source === source) &&
         (type === 'all' || (l.type || 'Lead') === type) &&
+        matchesFollowUp(l) &&
         (owner === 'all' || (owner === '' ? !l.owner : l.owner === owner)) &&
         (!q || [l.id, l.business, l.phone].some((v) => v.toLowerCase().includes(q)))
     )
       // Newest lead first (by date added, then by lead number).
       .sort((a, b) => {
+        // With a follow-up filter on, the earliest follow-up comes first.
+        if (followUp !== 'all' && followUp !== 'none') {
+          const byFollowUp = (Date.parse(a.nextFollowUp) || 0) - (Date.parse(b.nextFollowUp) || 0);
+          if (byFollowUp) return byFollowUp;
+        }
         const byDate = (Date.parse(b.dateAdded) || 0) - (Date.parse(a.dateAdded) || 0);
         return byDate || (Number(b.id.replace(/\D/g, '')) || 0) - (Number(a.id.replace(/\D/g, '')) || 0);
       });
-  }, [visible, search, status, source, type, owner, dateRange, from, to]);
+  }, [visible, search, status, source, type, owner, dateRange, from, to, followUp]);
 
   const safePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
   const rows = showAll ? filtered : filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
@@ -198,12 +226,11 @@ export default function LeadsView() {
     setSelected((prev) => (allRowsChosen ? prev.filter((id) => !rows.some((l) => l.id === id)) : [...new Set([...prev, ...rows.map((l) => l.id)])]));
   const toggleOne = (id: string) => setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-  const eod = new Date();
-  eod.setHours(23, 59, 59, 999);
+  const fuCounts = useMemo(() => countFollowUps(visible), [visible]);
   const stats = [
     { label: 'Visible Leads', value: visible.length, icon: Users, tone: 'bg-blue-50 text-[#2563EB]' },
-    { label: 'Follow Ups', value: visible.filter((l) => isInProgress(l.status)).length, icon: ListChecks, tone: 'bg-amber-50 text-amber-500' },
-    { label: 'Due Today', value: visible.filter((l) => !CLOSED_STATUSES.includes(l.status) && l.nextFollowUp && new Date(l.nextFollowUp) <= eod).length, icon: CalendarClock, tone: 'bg-rose-50 text-rose-500' },
+    { label: 'Follow Ups', value: fuCounts.week, icon: ListChecks, tone: 'bg-amber-50 text-amber-500' },
+    { label: 'Due Today', value: fuCounts.today, icon: CalendarClock, tone: 'bg-rose-50 text-rose-500' },
     { label: 'Converted', value: visible.filter((l) => l.status === 'Converted').length, icon: CheckCircle2, tone: 'bg-emerald-50 text-emerald-600' },
   ];
 
@@ -344,6 +371,8 @@ export default function LeadsView() {
         </p>
       </div>
 
+      <FollowUpBanner leads={visible} />
+
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map(({ label, value, icon, tone }) => (
           <StatCard key={label} label={label} value={value} icon={icon} tone={tone} />
@@ -368,6 +397,14 @@ export default function LeadsView() {
             <select value={type} onChange={(e) => { setType(e.target.value); setPage(1); }} className={`${inputCls} lg:w-36`}>
               <option value="all">All Types</option>
               {LEAD_TYPES.map((s) => <option key={s}>{s}</option>)}
+            </select>
+            <select value={followUp} onChange={(e) => { setFollowUp(e.target.value as FollowUpFilter); setPage(1); }} className={`${inputCls} lg:w-40`}>
+              <option value="all">Follow-up: All</option>
+              <option value="today">Today ({fuCounts.today})</option>
+              <option value="overdue">Overdue ({fuCounts.overdue})</option>
+              <option value="tomorrow">Tomorrow ({fuCounts.tomorrow})</option>
+              <option value="week">Next 7 days ({fuCounts.week})</option>
+              <option value="none">No date ({fuCounts.none})</option>
             </select>
             <select value={dateRange} onChange={(e) => { setDateRange(e.target.value as typeof dateRange); setPage(1); }} className={`${inputCls} lg:w-36`}>
               <option value="all">All Dates</option>

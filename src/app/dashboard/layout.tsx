@@ -7,6 +7,8 @@ import LayoutWrapper from '@/components/layout/LayoutWrapper'
 import { DEMO_SESSION_KEY, type DemoSession } from '@/lib/demoAuth'
 import { getAllowedPages, isPathAllowed, PAGE_OPTIONS } from '@/lib/roles'
 import { checkSignIn, refreshTeam } from '@/lib/teamApi'
+import { refreshLeads } from '@/lib/crm'
+import { ensureDailyFollowUpNotification } from '@/lib/followUpNotify'
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname()
@@ -27,7 +29,11 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   // Permission changes made by an admin reach open sessions when the window regains focus (and every 2 minutes).
   useEffect(() => {
     let alive = true
+    let last = Date.now()
     const sync = () => {
+      // Skip when the tab is hidden or the team list was refreshed less than 30s ago.
+      if (document.hidden || Date.now() - last < 30000) return
+      last = Date.now()
       refreshTeam().then(() => alive && setTeamTick((t) => t + 1))
     }
     window.addEventListener('focus', sync)
@@ -94,6 +100,25 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       window.removeEventListener('focus', verify)
     }
   }, [role, router])
+
+  // Once per day after sign-in: bell reminder for today's / overdue follow-ups (no server job, nothing if there are none).
+  const username = session?.username
+  useEffect(() => {
+    if (!session || !username) return
+    if (session.role !== 'admin' && !getAllowedPages(session).includes('/dashboard/leads')) return
+    let alive = true
+    refreshLeads()
+      .then((all) => {
+        if (!alive) return
+        const mine = session.role === 'admin' ? all : all.filter((l) => l.owner.toLowerCase() === username.toLowerCase())
+        ensureDailyFollowUpNotification(mine)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [username])
 
   if (!checkedSession || !session) return null
   return <LayoutWrapper>{children}</LayoutWrapper>

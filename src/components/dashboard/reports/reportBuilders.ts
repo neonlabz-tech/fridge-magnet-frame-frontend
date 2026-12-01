@@ -70,6 +70,28 @@ async function fetchCustomersAll(): Promise<RawCustomer[]> {
   return [];
 }
 
+/**
+ * Lighter loader for the Overview page: waits only for orders, customers and products.
+ * Inventory, finance and delivery caches refresh in the background and `onCachesRefreshed` is called when they are done
+ * (leads and team are loaded by their own components).
+ */
+export async function loadOverviewData(onCachesRefreshed?: () => void): Promise<ReportData> {
+  void Promise.all([
+    refreshInventory().catch(() => null),
+    refreshTransactions().catch(() => null),
+    refreshDeliveries().catch(() => null),
+  ]).then(() => onCachesRefreshed?.());
+  const [orders, customers, products] = await Promise.all([
+    fetchOrders().catch(() => [] as Order[]),
+    fetchCustomersAll(),
+    fetch(apiV1Url('/products?page=1&limit=1000'), { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((j) => arr(j) as RawProduct[])
+      .catch(() => [] as RawProduct[]),
+  ]);
+  return { orders, customers, products };
+}
+
 export async function loadReportData(): Promise<ReportData> {
   const [, , , , , orders, customers, products] = await Promise.all([
     refreshInventory().catch(() => null),
