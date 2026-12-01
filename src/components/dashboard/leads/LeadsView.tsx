@@ -398,8 +398,8 @@ export default function LeadsView() {
 
       {(
         <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
-          <div className="flex flex-col gap-2 border-b border-[#E2E8F0] p-3 lg:flex-row lg:items-center">
-            <div className="relative flex-1">
+          <div className="flex flex-col gap-2 border-b border-[#E2E8F0] p-3 lg:flex-row lg:flex-wrap lg:items-center">
+            <div className="relative flex-1 lg:min-w-[220px]">
               <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
               <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search by lead ID, name or phone..." className={`${inputCls} pl-9`} />
             </div>
