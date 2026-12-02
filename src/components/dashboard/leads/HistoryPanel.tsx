@@ -6,17 +6,23 @@ import { inputCls, lkr } from '@/components/dashboard/shared/UiKit';
 import { magnetsOf, salesOf, type CrmUser, type Lead } from '@/lib/crm';
 import { commissionFor, type CommissionTier } from '@/lib/commission';
 
-type Period = 'today' | 'week' | 'month' | 'year';
+type Period = 'today' | 'week' | 'month' | 'year' | 'custom';
+const MAX_CUSTOM_DAYS = 366;
 const PERIODS: { key: Period; label: string }[] = [
   { key: 'today', label: 'Today' },
   { key: 'week', label: 'This Week' },
   { key: 'month', label: 'This Month' },
   { key: 'year', label: 'This Year' },
+  { key: 'custom', label: 'Custom' },
 ];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const p2 = (n: number) => String(n).padStart(2, '0');
 const dayKey = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 const monthKey = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}`;
+const parseDay = (k: string) => {
+  const [y, m, d] = k.split('-').map(Number);
+  return y && m && d ? new Date(y, m - 1, d) : null;
+};
 
 interface Row {
   key: string;
@@ -45,14 +51,18 @@ export default function HistoryPanel({
 }) {
   const [period, setPeriod] = useState<Period>('month');
   const [who, setWho] = useState('all');
+  // Custom range (YYYY-MM-DD): starts as 1st of this month to today.
+  const [from, setFrom] = useState(() => { const n = new Date(); return dayKey(new Date(n.getFullYear(), n.getMonth(), 1)); });
+  const [to, setTo] = useState(() => dayKey(new Date()));
   const sel = isAdmin ? who : me;
   const pick = (u: string) => sel === 'all' || u === sel;
 
-  const { rows, total } = useMemo(() => {
+  const { rows, total, capped } = useMemo(() => {
     const now = new Date();
     const sod = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const byMonth = period === 'year';
     let days: Date[] = [];
+    let capped = false;
     if (period === 'today') days = [sod];
     else if (period === 'week') {
       const mon = new Date(sod);
@@ -61,6 +71,13 @@ export default function HistoryPanel({
     } else if (period === 'month') {
       const n = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
       days = Array.from({ length: n }, (_, i) => new Date(now.getFullYear(), now.getMonth(), i + 1));
+    } else if (period === 'custom') {
+      let a = parseDay(from) ?? sod;
+      let b = parseDay(to) ?? sod;
+      if (a.getTime() > b.getTime()) [a, b] = [b, a];
+      const span = Math.round((b.getTime() - a.getTime()) / 86400000) + 1;
+      capped = span > MAX_CUSTOM_DAYS;
+      days = Array.from({ length: Math.min(span, MAX_CUSTOM_DAYS) }, (_, i) => new Date(a.getFullYear(), a.getMonth(), a.getDate() + i));
     } else {
       days = Array.from({ length: 12 }, (_, i) => new Date(now.getFullYear(), i, 1));
     }
@@ -78,7 +95,7 @@ export default function HistoryPanel({
         orders: 0,
         magnets: 0,
         sales: 0,
-        commission: byMonth ? 0 : null,
+        commission: byMonth || period === 'custom' ? 0 : null,
       })
     );
     const at = (iso: string) => {
@@ -100,6 +117,8 @@ export default function HistoryPanel({
 
     // Sales, plus each user's own monthly sales (commission tiers are per user, per month).
     const perUserMonth = new Map<string, number>();
+    // Custom range: sales inside the range, kept so each can get its user's commission rate for that month.
+    const inRange: { row: Row; owner: string; mk: string; total: number }[] = [];
     leads
       .filter((l) => l.status === 'Converted' && pick(l.owner))
       .forEach((l) =>
@@ -113,8 +132,16 @@ export default function HistoryPanel({
           r.orders += 1;
           r.magnets += magnetsOf(s);
           r.sales += s.total ?? 0;
+          inRange.push({ row: r, owner: l.owner, mk: monthKey(d), total: s.total ?? 0 });
         })
       );
+    // The rate depends on the user's sales for the whole month, so a day in a custom range uses that month's rate.
+    if (period === 'custom') {
+      inRange.forEach(({ row, owner, mk, total }) => {
+        const rate = commissionFor(tiers, perUserMonth.get(`${owner}|${mk}`) ?? 0).rate;
+        row.commission = (row.commission ?? 0) + (total * rate) / 100;
+      });
+    }
     const commissionOfMonth = (mk: string) =>
       [...perUserMonth.entries()].filter(([k]) => k.endsWith(`|${mk}`)).reduce((sum, [, v]) => sum + commissionFor(tiers, v).amount, 0);
     if (byMonth) map.forEach((r) => (r.commission = commissionOfMonth(r.key)));
@@ -129,11 +156,11 @@ export default function HistoryPanel({
       orders: sum((r) => r.orders),
       magnets: sum((r) => r.magnets),
       sales: sum((r) => r.sales),
-      commission: byMonth ? sum((r) => r.commission ?? 0) : period === 'month' ? commissionOfMonth(monthKey(now)) : null,
+      commission: byMonth || period === 'custom' ? sum((r) => r.commission ?? 0) : period === 'month' ? commissionOfMonth(monthKey(now)) : null,
     };
-    return { rows: list, total };
+    return { rows: list, total, capped };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [leads, tiers, period, sel]);
+  }, [leads, tiers, period, sel, from, to]);
 
   const heads = [period === 'year' ? 'Month' : 'Date', 'Calls made', 'New leads', 'Orders', 'Magnets sold', 'Sales (LKR)', 'Commission'];
 
@@ -153,6 +180,13 @@ export default function HistoryPanel({
               <option value="all">All users</option>
               {users.map((u) => <option key={u.username} value={u.username}>{u.name}</option>)}
             </select>
+          )}
+          {period === 'custom' && (
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#64748B]">
+              <input type="date" value={from} max={dayKey(new Date())} onChange={(e) => e.target.value && setFrom(e.target.value)} className={`${inputCls} w-36`} aria-label="From date" />
+              <span>to</span>
+              <input type="date" value={to} max={dayKey(new Date())} onChange={(e) => e.target.value && setTo(e.target.value)} className={`${inputCls} w-36`} aria-label="To date" />
+            </div>
           )}
           <div className="inline-flex rounded-xl border border-[#E2E8F0] bg-white p-1">
             {PERIODS.map((p) => (
@@ -205,7 +239,9 @@ export default function HistoryPanel({
           )}
         </table>
       </div>
-      {period !== 'year' && <p className="border-t border-[#F1F5F9] px-4 py-2 text-[11px] text-[#94A3B8]">Commission is worked out per month, so it shows on the Month total and in Year view.</p>}
+      {capped && <p className="border-t border-[#F1F5F9] px-4 py-2 text-[11px] text-amber-600">Showing the first {MAX_CUSTOM_DAYS} days of the selected range. Pick a shorter range to see the rest.</p>}
+      {period === 'custom' && <p className="border-t border-[#F1F5F9] px-4 py-2 text-[11px] text-[#94A3B8]">Commission = each sale x the commission rate of that user's month (set by the user's total sales for the whole month).</p>}
+      {period !== 'year' && period !== 'custom' && <p className="border-t border-[#F1F5F9] px-4 py-2 text-[11px] text-[#94A3B8]">Commission is worked out per month, so it shows on the Month total and in Year view.</p>}
     </section>
   );
 }
