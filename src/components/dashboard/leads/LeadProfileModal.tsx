@@ -43,6 +43,7 @@ export default function LeadProfileModal({
   leads,
   onClose,
   onSave,
+  saving = false,
   onDelete,
   onNewOrder,
 }: {
@@ -56,6 +57,8 @@ export default function LeadProfileModal({
   leads: Lead[];
   onClose: () => void;
   onSave: (r: ProfileSave) => void;
+  /** True while a save is running: the Add / Save button is disabled so it cannot be clicked twice. */
+  saving?: boolean;
   onDelete: (l: Lead) => void;
   /** Converted client: create another order (e.g. the next day). */
   onNewOrder?: (l: Lead) => void;
@@ -166,7 +169,7 @@ export default function LeadProfileModal({
       maxWidth="max-w-3xl"
       footer={
         <>
-          <button type="button" onClick={submit} className={btnPrimary}>{isNew ? 'Add Lead' : 'Save'}</button>
+          <button type="button" onClick={submit} disabled={saving} className={`${btnPrimary} disabled:cursor-not-allowed disabled:opacity-60`}>{saving ? 'Saving...' : isNew ? 'Add Lead' : 'Save'}</button>
           {(isAdmin || lead.status !== 'Converted') && !isNew && (
             <button type="button" onClick={() => onDelete(lead)} className="inline-flex h-9 items-center rounded-lg border border-rose-200 bg-white px-4 text-xs font-semibold text-rose-600 hover:bg-rose-50">
               Delete lead
