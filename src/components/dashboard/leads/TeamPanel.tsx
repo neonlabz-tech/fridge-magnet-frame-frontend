@@ -10,7 +10,7 @@ const pct = (v: number, t: number) => (t > 0 ? Math.min(100, Math.round((v / t) 
 function Bar({ value, target, text }: { value: number; target: number; text: string }) {
   const p = pct(value, target);
   return (
-    <div className="min-w-[110px]">
+    <div className="min-w-[96px]">
       <p className="text-xs font-semibold text-[#0F172A]">{text}</p>
       <div className="mt-1 h-1.5 rounded-full bg-[#F1F5F9]">
         <div className={`h-1.5 rounded-full ${p >= 100 ? 'bg-emerald-500' : p >= 50 ? 'bg-[#2563EB]' : 'bg-amber-400'}`} style={{ width: `${p}%` }} />
@@ -40,11 +40,16 @@ export default function TeamPanel({
   return (
     <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1080px] border-collapse text-left">
+        <table className="w-full min-w-[920px] border-collapse text-left">
           <thead>
             <tr className="bg-[#F8FAFC]">
               {['User', 'Leads', 'Calls today', 'New leads today', 'Answered', 'Pending follow-ups', 'Magnets (month)', 'Sales (month)', 'Actions'].map((h) => (
-                <th key={h} className="px-4 py-3 text-xs font-bold uppercase tracking-wider text-[#64748B]">{h}</th>
+                <th
+                  key={h}
+                  className={`px-3 py-3 text-xs font-bold uppercase tracking-wider text-[#64748B] ${h === 'Actions' ? 'sticky right-0 bg-[#F8FAFC] shadow-[-6px_0_8px_-6px_rgba(15,23,42,0.15)]' : ''}`}
+                >
+                  {h}
+                </th>
               ))}
             </tr>
           </thead>
@@ -56,19 +61,19 @@ export default function TeamPanel({
                 const m = metricsFor(leads, u.username);
                 const tg = targets[u.username] ?? DEFAULT_TARGET;
                 return (
-                  <tr key={u.username} className="hover:bg-[#F8FAFC]/80">
-                    <td className="px-4 py-3">
+                  <tr key={u.username} className="group hover:bg-[#F8FAFC]/80">
+                    <td className="px-3 py-3">
                       <p className="text-xs font-bold text-[#0F172A]">{u.name}</p>
                       <p className="text-xs text-[#94A3B8]">{u.username}{u.active ? '' : ' · inactive'}</p>
                     </td>
-                    <td className="px-4 py-3 text-xs font-bold text-[#0F172A]">{m.leads}</td>
-                    <td className="px-4 py-3"><Bar value={m.callsToday} target={tg.dailyCalls} text={`${m.callsToday} / ${tg.dailyCalls}`} /></td>
-                    <td className="px-4 py-3"><Bar value={m.leadsToday} target={tg.dailyLeads} text={`${m.leadsToday} / ${tg.dailyLeads}`} /></td>
-                    <td className="px-4 py-3 text-xs font-semibold text-[#0F172A]">{m.answeredToday}</td>
-                    <td className="px-4 py-3 text-xs font-semibold text-amber-600">{m.pendingFollowUps}{m.dueToday ? ` (${m.dueToday} due)` : ''}</td>
-                    <td className="px-4 py-3"><Bar value={m.magnetsMonth} target={tg.monthlyOrders} text={`${m.magnetsMonth} / ${tg.monthlyOrders}`} /></td>
-                    <td className="px-4 py-3"><Bar value={m.salesMonth} target={tg.salesAmount} text={`${m.salesMonth.toLocaleString('en-US')} / ${tg.salesAmount.toLocaleString('en-US')}`} /></td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-3 text-xs font-bold text-[#0F172A]">{m.leads}</td>
+                    <td className="px-3 py-3"><Bar value={m.callsToday} target={tg.dailyCalls} text={`${m.callsToday} / ${tg.dailyCalls}`} /></td>
+                    <td className="px-3 py-3"><Bar value={m.leadsToday} target={tg.dailyLeads} text={`${m.leadsToday} / ${tg.dailyLeads}`} /></td>
+                    <td className="px-3 py-3 text-xs font-semibold text-[#0F172A]">{m.answeredToday}</td>
+                    <td className="px-3 py-3 text-xs font-semibold text-amber-600">{m.pendingFollowUps}{m.dueToday ? ` (${m.dueToday} due)` : ''}</td>
+                    <td className="px-3 py-3"><Bar value={m.magnetsMonth} target={tg.monthlyOrders} text={`${m.magnetsMonth} / ${tg.monthlyOrders}`} /></td>
+                    <td className="px-3 py-3"><Bar value={m.salesMonth} target={tg.salesAmount} text={`${m.salesMonth.toLocaleString('en-US')} / ${tg.salesAmount.toLocaleString('en-US')}`} /></td>
+                    <td className="sticky right-0 bg-white px-3 py-3 shadow-[-6px_0_8px_-6px_rgba(15,23,42,0.15)] group-hover:bg-[#F8FAFC]">
                       <div className="flex gap-1">
                         <button type="button" title="Set targets" aria-label="Set targets" onClick={() => { setEditing(u); setT(tg); }} className="flex size-8 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-blue-50 hover:text-[#2563EB]"><TargetIcon size={15} /></button>
                         <button type="button" title="Reassign pending leads" aria-label="Reassign pending leads" onClick={() => { setMoving(u); setTo(''); }} className="flex size-8 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-amber-50 hover:text-amber-600"><ArrowRightLeft size={15} /></button>
