@@ -20,7 +20,7 @@ const ID_PREFIX = "MG-";
 
 const getProductStatus = (stock: number) => {
   if (stock > 10) return "In Stock";
-  if (stock > 0) return "Low Stock";
+  if (stock > 4) return "Low Stock";
   return "Out of Stock";
 };
 
@@ -85,7 +85,7 @@ export default function ProductsPage() {
   );
 
   const lowCount = safeProducts.filter(
-    (p) => p.stockCount > 0 && p.stockCount <= 10,
+    (p) => p.stockStatus === "low-stock",
   ).length;
 
   const filtered = safeProducts.filter((p) => {
@@ -93,8 +93,8 @@ export default function ProductsPage() {
     if (q && ![p.name, p.sku, p.id, p.series].some((v) => String(v ?? "").toLowerCase().includes(q)))
       return false;
     if (statusFilter === "in-stock") return p.stockCount > 10;
-    if (statusFilter === "low-stock") return p.stockCount > 0 && p.stockCount <= 10;
-    if (statusFilter === "out-of-stock") return p.stockCount <= 0;
+    if (statusFilter === "low-stock") return p.stockStatus === "low-stock";
+    if (statusFilter === "out-of-stock") return p.stockStatus === "out-of-stock";
     if (statusFilter === "disabled") return p.isActive === false;
     return true;
   });

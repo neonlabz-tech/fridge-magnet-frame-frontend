@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { fetchDirectory } from '@/lib/fetchDirectory';
 import { Customer, CustomerStats, CustomerApiResponse } from '@/types/customer';
 
 // Same backend URL the other dashboard pages use (NEXT_PUBLIC_BACKEND_URL), with /api/v1 as local fallback.
@@ -91,15 +92,11 @@ export const useCustomers = () => {
           : enriched.filter((customer) => customer.isActive).length;
 
       if (typeof json.activeTotal !== 'number') {
-        const allRes = await fetch(`${API_BASE}/customers?page=1&limit=10000`, {
-          signal: AbortSignal.timeout(20000),
-        });
-
-        if (allRes.ok) {
-          const allJson: CustomerApiResponse = await allRes.json();
-          activeTotal = (allJson.data || [])
-            .map(mapCustomer)
-            .filter((customer) => customer.isActive).length;
+        try {
+          const directory = await fetchDirectory<RawCustomer>('customers', 20000);
+          activeTotal = directory.filter(customer => customer.isActive === true).length;
+        } catch {
+          // Keep the current page available when the optional total cannot be loaded.
         }
       }
 

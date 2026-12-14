@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import type { Product } from '@/types/product';
-import { apiV1Url } from '@/lib/backendUrl';
+import { fetchDirectory } from '@/lib/fetchDirectory';
 
 type ApiImage = {
   secure_url?: string;
@@ -29,11 +29,8 @@ type ApiProduct = {
   updatedAt?: string;
 };
 
-// Two demo products, shown only while the database has none (or the API is unreachable).
-const DEMO_PRODUCTS: ApiProduct[] = [];
-
 const toStockStatus = (status?: string, stock = 0): Product['stockStatus'] => {
-  if (status === 'Out of Stock' || stock <= 0) return 'out-of-stock';
+  if (status === 'Out of Stock' || stock <= 4) return 'out-of-stock';
   if (status === 'Low Stock' || stock <= 10) return 'low-stock';
   return 'in-stock';
 };
@@ -69,59 +66,25 @@ const mapProduct = (product: ApiProduct): Product => {
   };
 };
 
-const getProductsFromResponse = (data: unknown): ApiProduct[] => {
-  if (Array.isArray(data)) return data;
-
-  if (!data || typeof data !== 'object') return [];
-
-  const payload = data as {
-    products?: ApiProduct[];
-    data?: ApiProduct[] | { products?: ApiProduct[] };
-  };
-
-  if (Array.isArray(payload.products)) return payload.products;
-  if (Array.isArray(payload.data)) return payload.data;
-  if (
-    payload.data &&
-    !Array.isArray(payload.data) &&
-    Array.isArray(payload.data.products)
-  ) {
-    return payload.data.products;
-  }
-
-  return [];
-};
-
-export const useProducts = () => {
+export const useProducts = (enabled = true) => {
   const [products, setProducts] = useState<Product[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
 
   const fetchProducts = async () => {
     try {
-      const res = await fetch(apiV1Url('/products?page=1&limit=1000'), {
-        cache: 'no-store',
-      });
-
-      if (!res.ok) {
-        setProducts(DEMO_PRODUCTS.map(mapProduct));
-        return;
-      }
-
-      const data = await res.json();
-      const list = getProductsFromResponse(data);
-
-      setProducts((list.length ? list : DEMO_PRODUCTS).map(mapProduct));
+      const list = await fetchDirectory<ApiProduct>('products');
+      setProducts(list.map(mapProduct));
     } catch (error) {
       console.error('Failed to fetch products', error);
-      setProducts(DEMO_PRODUCTS.map(mapProduct));
+      setProducts([]);
     } finally {
       setIsLoaded(true);
     }
   };
 
   useEffect(() => {
-    fetchProducts();
-  }, []);
+    if (enabled) void fetchProducts();
+  }, [enabled]);
 
   return {
     products,

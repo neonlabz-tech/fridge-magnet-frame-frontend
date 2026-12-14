@@ -20,12 +20,12 @@ import AddCustomerModal from './AddCustomerModal';
 import ViewCustomerModal from './ViewCustomerModal';
 import DeactivateCustomerModal from './DeactivateCustomerModal';
 import CustomerOrdersModal from './CustomerOrdersModal';
+import { fetchDirectory } from '@/lib/fetchDirectory';
 import { apiV1Url } from '@/lib/backendUrl';
 import {
   type CustomerRow,
   avatarStyle,
   displayId,
-  extractCustomers,
   normalizeCustomer,
 } from './CustomerShared';
 
@@ -101,10 +101,7 @@ const CustomerTable = ({ onCustomersChanged }: CustomerTableProps) => {
   const fetchAllCustomers = async () => {
     setAllCustomersLoading(true);
     try {
-      const res = await fetch(apiV1Url('/customers?page=1&limit=10000'));
-      if (!res.ok) throw new Error('Unable to load all customers');
-      const data = await res.json();
-      const list = extractCustomers(data).map(normalizeCustomer);
+      const list = (await fetchDirectory('customers')).map(normalizeCustomer);
       setAllCustomers(list.length ? list : currentPageCustomers);
     } catch {
       setAllCustomers(currentPageCustomers);
