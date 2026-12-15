@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { Order, OrderItem } from '@/types/order';
 import { useToastStore } from '@/store/toastStore';
+import { fetchDirectory } from '@/lib/fetchDirectory';
 import { useProducts } from '@/hooks/useProducts';
 import { mapApiOrder } from '@/lib/orders';
 
@@ -79,7 +80,7 @@ export default function DirectOrderModal({
   prefill,
 }: DirectOrderModalProps) {
   const { addToast } = useToastStore();
-  const { products } = useProducts();
+  const { products } = useProducts(isOpen);
 
   // Customer
   const [customerQuery, setCustomerQuery] = useState('');
@@ -107,12 +108,8 @@ export default function DirectOrderModal({
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`${API_BASE}/customers?page=1&limit=10000`, {
-          signal: AbortSignal.timeout(4000),
-        });
-        if (!res.ok) return;
-        const json = await res.json();
-        const list: DirectCustomer[] = (json.data || []).map(
+        const rows = await fetchDirectory<Record<string, string | undefined>>('customers');
+        const list: DirectCustomer[] = rows.map(
           (c: Record<string, string | undefined>) => ({
             id: String(c.customerId || c.id || c._id || '').replace(/^#+/, ''),
             name: c.customerName || c.name || 'Website Customer',

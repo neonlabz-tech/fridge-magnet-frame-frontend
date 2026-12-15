@@ -4,9 +4,13 @@ import { useMemo, useRef, useState } from 'react';
 import { BarChart3, Boxes, CalendarDays, Download, Eye, FileText, Loader2, PackageSearch, Receipt, TrendingUp, Truck, Users, ListChecks } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useToastStore } from '@/store/toastStore';
-import { downloadReportPdf } from './reportPdf';
 import ReportPreview from './ReportPreview';
 import { buildReport, loadReportData, type ReportData, type ReportId, type Range } from './reportBuilders';
+
+async function downloadReportPdf(doc: import('./reportPdf').ReportDoc) {
+  const pdf = await import('./reportPdf');
+  return pdf.downloadReportPdf(doc);
+}
 
 interface Card {
   id: ReportId;
@@ -72,9 +76,10 @@ export default function ReportsView() {
   const preview = async (id: ReportId) => {
     if (invalid) return addToast('From date must be before To date.', 'error');
     setBusy(id);
+    setData(null);
     setSelected(id);
     try {
-      setData(await loadReportData());
+      setData(await loadReportData(id));
       setTimeout(() => previewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
     } catch (e) {
       addToast(e instanceof Error ? e.message : 'Failed to load report.', 'error');
@@ -87,8 +92,8 @@ export default function ReportsView() {
     if (invalid) return addToast('From date must be before To date.', 'error');
     setBusy(`dl:${id}`);
     try {
-      const d = await loadReportData();
-      setData(d);
+      const d = await loadReportData(id);
+
       await downloadReportPdf(buildReport(id, d, range));
       addToast('Report downloaded.', 'success');
     } catch (e) {

@@ -117,8 +117,8 @@ export default function OverviewView() {
     const products = data?.products ?? [];
     const stock = [
       { label: 'In Stock', value: products.filter((p) => Number(p.stock ?? 0) > 10).length, color: '#16A34A' },
-      { label: 'Low Stock', value: products.filter((p) => { const s = Number(p.stock ?? 0); return s > 0 && s <= 10; }).length, color: '#F59E0B' },
-      { label: 'Out of Stock', value: products.filter((p) => Number(p.stock ?? 0) <= 0).length, color: '#DC2626' },
+      { label: 'Low Stock', value: products.filter((p) => { const s = Number(p.stock ?? 0); return s > 4 && s <= 10; }).length, color: '#F59E0B' },
+      { label: 'Out of Stock', value: products.filter((p) => Number(p.stock ?? 0) <= 4).length, color: '#DC2626' },
     ].filter((x) => x.value > 0);
 
     const weekKeys = new Set(keys);

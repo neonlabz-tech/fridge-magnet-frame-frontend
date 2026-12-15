@@ -31,7 +31,7 @@ type ApiProduct = {
 
 const getProductStatus = (stock: number) => {
   if (stock > 10) return 'In Stock';
-  if (stock > 0) return 'Low Stock';
+  if (stock > 4) return 'Low Stock';
   return 'Out of Stock';
 };
 
@@ -48,7 +48,7 @@ const toStockStatus = (
   status?: string,
   stock = 0,
 ): Product['stockStatus'] => {
-  if (status === 'Out of Stock' || stock <= 0) {
+  if (status === 'Out of Stock' || stock <= 4) {
     return 'out-of-stock';
   }
 
