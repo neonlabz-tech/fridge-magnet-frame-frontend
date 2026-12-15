@@ -7,7 +7,7 @@ import { readTransactions, refreshTransactions } from '@/components/dashboard/fi
 import { readLeads, readCrmUsers, refreshLeads } from '@/lib/crm';
 import { refreshTeam } from '@/lib/teamApi';
 import { fetchOrders } from '@/lib/orders';
-import { apiV1Url } from '@/lib/backendUrl';
+import { fetchDirectory } from '@/lib/fetchDirectory';
 
 export type ReportId = 'sales' | 'product' | 'inventory' | 'customers' | 'leads' | 'payment' | 'delivery' | 'pnl';
 export interface Range {
@@ -43,32 +43,8 @@ export interface ReportData {
   products: RawProduct[];
 }
 
-const arr = (j: unknown): unknown[] => {
-  if (Array.isArray(j)) return j;
-  type Box = { data?: unknown; products?: unknown; customers?: unknown; items?: unknown };
-  const o = j as Box | null;
-  // Handles { data: [...] }, { products: [...] }, { customers: [...] } and { data: { products: [...] } }.
-  for (const k of [o?.data, o?.products, o?.customers, o?.items]) if (Array.isArray(k)) return k;
-  const inner = o?.data as Box | null | undefined;
-  if (inner && typeof inner === 'object') {
-    for (const k of [inner.products, inner.customers, inner.items, inner.data]) if (Array.isArray(k)) return k;
-  }
-  return [];
-};
-
-async function fetchCustomersAll(): Promise<RawCustomer[]> {
-  const url = apiV1Url('/customers?page=1&limit=10000');
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(30000) });
-      if (!r.ok) throw new Error(`Server error: ${r.status}`);
-      return arr(await r.json()) as RawCustomer[];
-    } catch (err) {
-      console.error('Report: failed to load customers', err);
-    }
-  }
-  return [];
-}
+const fetchCustomersAll = () => fetchDirectory<RawCustomer>('customers').catch(() => [] as RawCustomer[]);
+const fetchProductsAll = () => fetchDirectory<RawProduct>('products').catch(() => [] as RawProduct[]);
 
 /**
  * Lighter loader for the Overview page: waits only for orders, customers and products.
@@ -84,27 +60,22 @@ export async function loadOverviewData(onCachesRefreshed?: () => void): Promise<
   const [orders, customers, products] = await Promise.all([
     fetchOrders().catch(() => [] as Order[]),
     fetchCustomersAll(),
-    fetch(apiV1Url('/products?page=1&limit=1000'), { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : []))
-      .then((j) => arr(j) as RawProduct[])
-      .catch(() => [] as RawProduct[]),
+    fetchProductsAll(),
   ]);
   return { orders, customers, products };
 }
 
-export async function loadReportData(): Promise<ReportData> {
-  const [, , , , , orders, customers, products] = await Promise.all([
-    refreshInventory().catch(() => null),
-    refreshTransactions().catch(() => null),
-    refreshDeliveries().catch(() => null),
-    refreshLeads().catch(() => null),
-    refreshTeam().catch(() => null),
-    fetchOrders().catch(() => [] as Order[]),
-    fetchCustomersAll(),
-    fetch(apiV1Url('/products?page=1&limit=1000'), { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : []))
-      .then((j) => arr(j) as RawProduct[])
-      .catch(() => [] as RawProduct[]),
+export async function loadReportData(id: ReportId): Promise<ReportData> {
+  const needsOrders = ['sales', 'product', 'customers', 'payment'].includes(id);
+  const [orders, customers, products] = await Promise.all([
+    needsOrders ? fetchOrders() : [],
+    id === 'customers' ? fetchCustomersAll() : [],
+    id === 'product' ? fetchProductsAll() : [],
+    id === 'inventory' && refreshInventory().catch(() => null),
+    id === 'pnl' && refreshTransactions().catch(() => null),
+    id === 'delivery' && refreshDeliveries().catch(() => null),
+    id === 'leads' && refreshLeads().catch(() => null),
+    id === 'leads' && refreshTeam().catch(() => null),
   ]);
   return { orders, customers, products };
 }
@@ -269,7 +240,7 @@ function product(d: ReportData, r: Range): ReportDoc {
           lkr(p.amount),
           lkr(p.cost * p.units),
           { text: lkr(p.amount - p.cost * p.units), bold: true, tone: (p.amount - p.cost * p.units >= 0 ? 'good' : 'bad') as Tone },
-          { text: p.stock, tone: (p.stock <= 0 ? 'bad' : p.stock <= 10 ? 'warn' : 'good') as Tone },
+          { text: p.stock, tone: (p.stock <= 4 ? 'bad' : p.stock <= 10 ? 'warn' : 'good') as Tone },
         ]),
         totalRow: ['Total', '', totalUnits, lkr(totalRev), lkr(totalCost), lkr(totalProfit), ''],
         empty: 'No products found.',

@@ -101,7 +101,7 @@ export default function ProductTable({ products, togglingId, onView, onEdit, onD
                   <td className="px-4 py-3">
                     <span
                       className={`inline-flex whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-bold ${
-                        depleted
+                        p.stockStatus === 'out-of-stock'
                           ? 'bg-rose-50 text-rose-500'
                           : p.stockCount <= 10
                             ? 'bg-amber-50 text-amber-600'
@@ -110,7 +110,7 @@ export default function ProductTable({ products, togglingId, onView, onEdit, onD
                     >
                       {p.stockCount} units
                     </span>
-                    {!depleted && p.stockCount <= 10 && (
+                    {p.stockStatus === 'low-stock' && (
                       <p className="mt-1 text-xs font-semibold text-amber-600">Low stock</p>
                     )}
                   </td>
