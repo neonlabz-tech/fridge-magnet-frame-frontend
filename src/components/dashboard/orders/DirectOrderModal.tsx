@@ -13,7 +13,7 @@ import {
   ShoppingBag,
   Package,
 } from 'lucide-react';
-import type { Order, OrderItem } from '@/types/order';
+import { ORDER_TYPES, type Order, type OrderItem, type OrderType } from '@/types/order';
 import { useToastStore } from '@/store/toastStore';
 import { fetchDirectory } from '@/lib/fetchDirectory';
 import { useProducts } from '@/hooks/useProducts';
@@ -28,6 +28,8 @@ export interface DirectOrderPrefill {
   clientId?: string;
   /** Product names (as stored on the lead) to add to the order. */
   products?: string[];
+  /** Lead / order type (e.g. Lead, Event, Influencer). */
+  orderType?: string;
 }
 
 interface DirectOrderModalProps {
@@ -97,6 +99,7 @@ export default function DirectOrderModal({
   const [selectedItems, setSelectedItems] = useState<OrderItem[]>([]);
 
   // Payment
+  const [orderType, setOrderType] = useState<OrderType>('Lead');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Cash');
   const [paymentNote, setPaymentNote] = useState('');
   const [deliveryFee, setDeliveryFee] = useState('');
@@ -151,6 +154,10 @@ export default function DirectOrderModal({
     setEmail(prefill?.email ?? '');
     setSelectedItems([]);
     setProductQuery('');
+    const initialType = ORDER_TYPES.includes(prefill?.orderType as OrderType)
+      ? (prefill?.orderType as OrderType)
+      : 'Lead';
+    setOrderType(initialType);
     setPaymentMethod('Cash');
     setPaymentNote('');
     setDeliveryFee('');
@@ -308,6 +315,7 @@ export default function DirectOrderModal({
           deliveryFee: feeAmount,
           shippingAddress: prefill?.address?.trim() || '',
           adminNote: paymentNote.trim(),
+          orderType,
           paymentMethod,
           paymentStatus: 'paid',
           orderSource: 'direct',
@@ -336,6 +344,7 @@ export default function DirectOrderModal({
       const saved = (await res.json()) as Parameters<typeof mapApiOrder>[0];
       const newOrder: Order = {
         ...mapApiOrder(saved),
+        orderType,
         paymentStatus: 'paid',
         items: selectedItems,
         subtotal,
@@ -530,6 +539,30 @@ export default function DirectOrderModal({
                   />
                   Save customer to directory
                 </label>
+              </section>
+
+              {/* Order type */}
+              <section className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                <label htmlFor="direct-order-type" className={labelCls}>
+                  Order Type
+                </label>
+                <select
+                  id="direct-order-type"
+                  value={orderType}
+                  onChange={(e) => setOrderType(e.target.value as OrderType)}
+                  className={inputCls}
+                >
+                  {ORDER_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+                {orderType === 'Influencer' && (
+                  <p className="mt-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs text-violet-700">
+                    Influencer orders deduct inventory and count toward order totals, but are excluded from business revenue and financial reports.
+                  </p>
+                )}
               </section>
 
               {/* Payment method */}
