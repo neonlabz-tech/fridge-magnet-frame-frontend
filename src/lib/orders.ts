@@ -16,6 +16,7 @@ type ApiOrder = {
     name?: string;
   };
   qty: number;
+  orderType?: string;
   status: string;
   email?: string;
   phone?: string;
@@ -92,6 +93,7 @@ export const mapApiOrder = (order: ApiOrder): Order => {
       .slice(0, 2),
     customerId: resolvedCustomerId,
     qty: order.qty,
+    orderType: (rawAny.orderType as string) || order.orderType || "Lead",
     status: statusFromApi(order.status),
     paymentStatus: (rawAny.paymentStatus as any) || (order.status === "delivered" ? "paid" : "pending"),
     paymentMethod: (rawAny.paymentMethod as string) || "Card",
