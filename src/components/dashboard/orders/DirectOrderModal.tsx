@@ -317,7 +317,7 @@ export default function DirectOrderModal({
           adminNote: paymentNote.trim(),
           orderType,
           paymentMethod,
-          paymentStatus: 'paid',
+          paymentStatus: 'pending',
           orderSource: 'direct',
           items: selectedItems.map((it) => ({
             productId: it.productId,
@@ -345,7 +345,7 @@ export default function DirectOrderModal({
       const newOrder: Order = {
         ...mapApiOrder(saved),
         orderType,
-        paymentStatus: 'paid',
+        paymentStatus: 'pending',
         items: selectedItems,
         subtotal,
         magnets: selectedItems.reduce(

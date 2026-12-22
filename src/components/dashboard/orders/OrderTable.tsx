@@ -361,16 +361,16 @@ export default function OrderTable({
                         </button>
                       )}
                       {(() => {
-                        const isDelivered = ['delivered', 'completed'].includes(
+                        const canDownloadBill = ['processing', 'shipped', 'delivered', 'completed'].includes(
                           String(order.status || '').toLowerCase(),
                         );
                         return (
                           <button
                             type="button"
-                            onClick={() => isDelivered && downloadBill(order)}
-                            disabled={!isDelivered || billLoadingId === order.orderId}
+                            onClick={() => canDownloadBill && downloadBill(order)}
+                            disabled={!canDownloadBill || billLoadingId === order.orderId}
                             className="flex size-7 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] transition hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[#E2E8F0] disabled:hover:bg-white disabled:hover:text-[#475569]"
-                            title={isDelivered ? 'Download bill' : 'Bill is available once the order is delivered'}
+                            title={canDownloadBill ? 'Download bill' : 'Bill is available once the order is processing'}
                             aria-label={`Download bill for ${order.orderId}`}
                           >
                             {billLoadingId === order.orderId ? (

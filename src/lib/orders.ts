@@ -95,7 +95,7 @@ export const mapApiOrder = (order: ApiOrder): Order => {
     qty: order.qty,
     orderType: (rawAny.orderType as string) || order.orderType || "Lead",
     status: statusFromApi(order.status),
-    paymentStatus: (rawAny.paymentStatus as any) || (order.status === "delivered" ? "paid" : "pending"),
+    paymentStatus: (rawAny.paymentStatus as any) || "pending",
     paymentMethod: (rawAny.paymentMethod as string) || "Card",
     paymentSlipUrl: (rawAny.paymentSlipUrl as string) || undefined,
     preferredLanguage: (rawAny.preferredLanguage as "Tamil" | "English") || "Tamil",
