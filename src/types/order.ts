@@ -1,5 +1,18 @@
 export type OrderStatus = 'shipped' | 'pending' | 'processing' | 'delivered' | 'canceled';
 export type PaymentStatus = 'paid' | 'pending' | 'failed' | 'refunded';
+export const ORDER_TYPES = [
+  'Lead',
+  'Event',
+  'Gift shop',
+  'Studio',
+  'DJ',
+  'Event hall',
+  'Influencer',
+] as const;
+export type OrderType = (typeof ORDER_TYPES)[number];
+
+export const isInfluencerOrder = (order?: { orderType?: string } | null) =>
+  String(order?.orderType ?? '').trim().toLowerCase() === 'influencer';
 
 export interface OrderItem {
   productId?: string;
@@ -22,6 +35,7 @@ export interface Order {
   customerInitials: string;
   customerId: string;
   qty: number;
+  orderType?: OrderType | string;
   status: OrderStatus;
   paymentStatus?: PaymentStatus;
   paymentMethod?: string;

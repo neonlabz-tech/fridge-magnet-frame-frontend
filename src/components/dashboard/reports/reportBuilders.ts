@@ -1,4 +1,4 @@
-import type { Order } from '@/types/order';
+import { isInfluencerOrder, type Order } from '@/types/order';
 import type { ReportDoc, Cell, Tone } from './reportPdf';
 import { readInventory, refreshInventory } from '@/lib/inventoryStore';
 import { getInventoryStatus } from '@/types/inventory';
@@ -94,8 +94,9 @@ const pct = (n: number, d: number) => (d ? `${((n / d) * 100).toFixed(1)}%` : '0
 const periodLabel = (r: Range) => `${fd(r.from)} - ${fd(r.to)}`;
 const stamp = () => new Date().toISOString().slice(0, 10);
 
-const orderTotal = (o: Order) => Number(o.totalValue ?? 0);
+const orderTotal = (o: Order) => (isInfluencerOrder(o) ? 0 : Number(o.totalValue ?? 0));
 const live = (o: Order) => o.status !== 'canceled';
+const billable = (o: Order) => live(o) && !isInfluencerOrder(o);
 
 function dailySeries(orders: Order[], r: Range, value: (o: Order) => number) {
   const days = Math.min(31, Math.max(1, Math.round((r.to.getTime() - r.from.getTime()) / 86400000) + 1));
@@ -122,11 +123,12 @@ function dailySeries(orders: Order[], r: Range, value: (o: Order) => number) {
 function sales(d: ReportData, r: Range): ReportDoc {
   const orders = d.orders.filter((o) => inRange(day(o.createdAt), r));
   const ok = orders.filter(live);
-  const revenue = ok.reduce((s, o) => s + orderTotal(o), 0);
+  const paidOk = orders.filter(billable);
+  const revenue = paidOk.reduce((s, o) => s + orderTotal(o), 0);
   const units = ok.reduce((s, o) => s + (o.qty || 0), 0);
 
   const byProduct = new Map<string, { units: number; amount: number }>();
-  ok.forEach((o) =>
+  paidOk.forEach((o) =>
     (o.items ?? []).forEach((it) => {
       const cur = byProduct.get(it.name) ?? { units: 0, amount: 0 };
       cur.units += it.quantity || 0;
@@ -138,7 +140,7 @@ function sales(d: ReportData, r: Range): ReportDoc {
 
   const statuses = ['pending', 'processing', 'shipped', 'delivered', 'canceled'] as const;
   const colors: Record<string, string> = { pending: '#94a3b8', processing: '#2563eb', shipped: '#f59e0b', delivered: '#16a34a', canceled: '#dc2626' };
-  const series = dailySeries(ok, r, orderTotal);
+  const series = dailySeries(paidOk, r, orderTotal);
 
   return {
     title: 'Sales & Revenue Report',
@@ -151,7 +153,7 @@ function sales(d: ReportData, r: Range): ReportDoc {
           { label: 'Total Revenue', value: lkr(revenue) },
           { label: 'Total Orders', value: String(ok.length) },
           { label: 'Units Sold', value: String(units) },
-          { label: 'Avg Order Value', value: lkr(ok.length ? revenue / ok.length : 0) },
+          { label: 'Avg Order Value', value: lkr(paidOk.length ? revenue / paidOk.length : 0) },
         ],
       },
       { type: 'section', title: 'Sales trend' },
@@ -190,7 +192,7 @@ function product(d: ReportData, r: Range): ReportDoc {
       const k = it.name;
       const cur = sold.get(k) ?? { units: 0, amount: 0 };
       cur.units += it.quantity || 0;
-      cur.amount += (it.price || 0) * (it.quantity || 0);
+      if (!isInfluencerOrder(o)) cur.amount += (it.price || 0) * (it.quantity || 0);
       sold.set(k, cur);
     })
   );
@@ -434,7 +436,7 @@ function leads(r: Range): ReportDoc {
 }
 
 function payment(d: ReportData, r: Range): ReportDoc {
-  const ords = d.orders.filter((o) => inRange(day(o.createdAt), r));
+  const ords = d.orders.filter((o) => inRange(day(o.createdAt), r) && !isInfluencerOrder(o));
   const paid = ords.filter((o) => o.paymentStatus === 'paid');
   const pending = ords.filter((o) => (o.paymentStatus ?? 'pending') === 'pending' && live(o));
   const failed = ords.filter((o) => o.paymentStatus === 'failed' || o.paymentStatus === 'refunded');

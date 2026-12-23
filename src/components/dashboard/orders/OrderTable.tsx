@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Eye, CreditCard, Banknote, Building2, Tag, Receipt, Loader2 } from 'lucide-react';
 import { apiV1Url } from '@/lib/backendUrl';
-import type { Order } from '@/types/order';
+import { isInfluencerOrder, type Order } from '@/types/order';
 
 interface OrderTableProps {
   orders: Order[];
@@ -261,11 +261,18 @@ export default function OrderTable({
                       {order.orderId}
                     </button>
                     <p
-                      className="text-[#94A3B8] mt-0.5"
+                      className="text-[#94A3B8] mt-0.5 flex items-center gap-1.5"
                       style={{ fontSize: '12px', lineHeight: '16px' }}
                     >
-                      {order.items?.length || order.qty || 1} item
-                      {(order.items?.length || order.qty || 1) > 1 ? 's' : ''}
+                      <span>
+                        {order.items?.length || order.qty || 1} item
+                        {(order.items?.length || order.qty || 1) > 1 ? 's' : ''}
+                      </span>
+                      {isInfluencerOrder(order) && (
+                        <span className="rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">
+                          Influencer
+                        </span>
+                      )}
                     </p>
                   </td>
 
@@ -354,16 +361,16 @@ export default function OrderTable({
                         </button>
                       )}
                       {(() => {
-                        const isDelivered = ['delivered', 'completed'].includes(
+                        const canDownloadBill = ['processing', 'shipped', 'delivered', 'completed'].includes(
                           String(order.status || '').toLowerCase(),
                         );
                         return (
                           <button
                             type="button"
-                            onClick={() => isDelivered && downloadBill(order)}
-                            disabled={!isDelivered || billLoadingId === order.orderId}
+                            onClick={() => canDownloadBill && downloadBill(order)}
+                            disabled={!canDownloadBill || billLoadingId === order.orderId}
                             className="flex size-7 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] transition hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[#E2E8F0] disabled:hover:bg-white disabled:hover:text-[#475569]"
-                            title={isDelivered ? 'Download bill' : 'Bill is available once the order is delivered'}
+                            title={canDownloadBill ? 'Download bill' : 'Bill is available once the order is processing'}
                             aria-label={`Download bill for ${order.orderId}`}
                           >
                             {billLoadingId === order.orderId ? (
