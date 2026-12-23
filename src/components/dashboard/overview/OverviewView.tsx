@@ -81,13 +81,13 @@ export default function OverviewView() {
 
     const orders: Order[] = (data?.orders ?? []).filter((o) => o.createdAt && new Date(o.createdAt) >= weekStart);
     const live = orders.filter((o) => o.status !== 'canceled');
-    const billable = live.filter((o) => !isInfluencerOrder(o));
+    const billable = live.filter((o) => !isInfluencerOrder(o) && o.paymentStatus === 'paid');
     const revenue = keys.map(() => 0);
     const count = keys.map(() => 0);
     live.forEach((o) => {
       const i = idx.get(ymd(new Date(o.createdAt as string)));
       if (i === undefined) return;
-      if (!isInfluencerOrder(o)) revenue[i] += Number(o.totalValue ?? 0);
+      if (!isInfluencerOrder(o) && o.paymentStatus === 'paid') revenue[i] += Number(o.totalValue ?? 0);
       count[i] += 1;
     });
 

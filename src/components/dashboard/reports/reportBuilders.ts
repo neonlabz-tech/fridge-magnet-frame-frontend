@@ -96,7 +96,7 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 
 const orderTotal = (o: Order) => (isInfluencerOrder(o) ? 0 : Number(o.totalValue ?? 0));
 const live = (o: Order) => o.status !== 'canceled';
-const billable = (o: Order) => live(o) && !isInfluencerOrder(o);
+const billable = (o: Order) => live(o) && !isInfluencerOrder(o) && o.paymentStatus === 'paid';
 
 function dailySeries(orders: Order[], r: Range, value: (o: Order) => number) {
   const days = Math.min(31, Math.max(1, Math.round((r.to.getTime() - r.from.getTime()) / 86400000) + 1));
@@ -192,7 +192,7 @@ function product(d: ReportData, r: Range): ReportDoc {
       const k = it.name;
       const cur = sold.get(k) ?? { units: 0, amount: 0 };
       cur.units += it.quantity || 0;
-      if (!isInfluencerOrder(o)) cur.amount += (it.price || 0) * (it.quantity || 0);
+      if (billable(o)) cur.amount += (it.price || 0) * (it.quantity || 0);
       sold.set(k, cur);
     })
   );
