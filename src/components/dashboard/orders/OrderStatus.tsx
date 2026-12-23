@@ -83,7 +83,7 @@ export default function OrderStatus({
   const [email, setEmail] = useState('');
   const [shippingAddress, setShippingAddress] = useState('');
   const [orderStatus, setOrderStatus] = useState<OrderStatusType>('processing');
-  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('paid');
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('pending');
 
   // Preview Image Modal state
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
@@ -96,7 +96,7 @@ export default function OrderStatus({
       setEmail(order.email || '');
       setShippingAddress(order.shippingAddress || '');
       setOrderStatus(order.status || 'processing');
-      setPaymentStatus(order.paymentStatus || 'paid');
+      setPaymentStatus(order.paymentStatus || 'pending');
     }
   }, [order]);
 

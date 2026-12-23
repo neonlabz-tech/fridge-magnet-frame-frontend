@@ -528,6 +528,7 @@ export default function LeadsView() {
                 address: orderFor.address,
                 clientId: orderFor.customerId,
                 products: orderFor.product.split(',').map((x) => x.trim()).filter(Boolean),
+                orderType: orderFor.type,
               }
             : null
         }

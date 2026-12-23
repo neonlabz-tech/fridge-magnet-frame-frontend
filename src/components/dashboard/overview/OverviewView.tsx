@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Banknote, Boxes, ShoppingBag, TriangleAlert, Truck, UserPlus, type LucideIcon } from 'lucide-react';
-import type { Order } from '@/types/order';
+import { isInfluencerOrder, type Order } from '@/types/order';
 import { loadOverviewData, type ReportData } from '@/components/dashboard/reports/reportBuilders';
 import { readTransactions, visibleTransactions } from '@/components/dashboard/finance/financeStore';
 import { readDeliveries } from '@/lib/deliveryStore';
@@ -81,12 +81,13 @@ export default function OverviewView() {
 
     const orders: Order[] = (data?.orders ?? []).filter((o) => o.createdAt && new Date(o.createdAt) >= weekStart);
     const live = orders.filter((o) => o.status !== 'canceled');
+    const billable = live.filter((o) => !isInfluencerOrder(o));
     const revenue = keys.map(() => 0);
     const count = keys.map(() => 0);
     live.forEach((o) => {
       const i = idx.get(ymd(new Date(o.createdAt as string)));
       if (i === undefined) return;
-      revenue[i] += Number(o.totalValue ?? 0);
+      if (!isInfluencerOrder(o)) revenue[i] += Number(o.totalValue ?? 0);
       count[i] += 1;
     });
 
@@ -106,12 +107,12 @@ export default function OverviewView() {
     })).filter((x) => x.value > 0);
 
     const methodMap = new Map<string, number>();
-    live.forEach((o) => methodMap.set(o.paymentMethod || 'Other', (methodMap.get(o.paymentMethod || 'Other') ?? 0) + 1));
+    billable.forEach((o) => methodMap.set(o.paymentMethod || 'Other', (methodMap.get(o.paymentMethod || 'Other') ?? 0) + 1));
     const palette = ['#2563EB', '#16A34A', '#F59E0B', '#8B5CF6', '#EC4899'];
     const payments = [...methodMap.entries()].map(([label, value], i) => ({ label, value, color: palette[i % palette.length] }));
 
     const prod = new Map<string, number>();
-    live.forEach((o) => (o.items ?? []).forEach((it) => prod.set(it.name, (prod.get(it.name) ?? 0) + (it.price || 0) * (it.quantity || 0))));
+    billable.forEach((o) => (o.items ?? []).forEach((it) => prod.set(it.name, (prod.get(it.name) ?? 0) + (it.price || 0) * (it.quantity || 0))));
     const topProducts = [...prod.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([label, value], i) => ({ label, value, display: lkr(value), color: palette[i % palette.length] }));
 
     const products = data?.products ?? [];

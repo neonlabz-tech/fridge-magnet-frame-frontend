@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { CalendarDays } from 'lucide-react';
-import { inputCls, lkr } from '@/components/dashboard/shared/UiKit';
+import { CalendarDays, ChevronDown, Filter, Users } from 'lucide-react';
+import { lkr } from '@/components/dashboard/shared/UiKit';
 import { magnetsOf, salesOf, type CrmUser, type Lead } from '@/lib/crm';
 import { commissionFor, type CommissionTier } from '@/lib/commission';
 
@@ -51,6 +51,7 @@ export default function HistoryPanel({
 }) {
   const [period, setPeriod] = useState<Period>('month');
   const [who, setWho] = useState('all');
+  const [hideEmpty, setHideEmpty] = useState(false);
   // Custom range (YYYY-MM-DD): starts as 1st of this month to today.
   const [from, setFrom] = useState(() => { const n = new Date(); return dayKey(new Date(n.getFullYear(), n.getMonth(), 1)); });
   const [to, setTo] = useState(() => dayKey(new Date()));
@@ -163,85 +164,224 @@ export default function HistoryPanel({
   }, [leads, tiers, period, sel, from, to]);
 
   const heads = [period === 'year' ? 'Month' : 'Date', 'Calls made', 'New leads', 'Orders', 'Magnets sold', 'Sales (LKR)', 'Commission'];
+  const visibleRows = useMemo(
+    () => (hideEmpty ? rows.filter((r) => r.calls || r.leads || r.orders || r.sales) : rows),
+    [rows, hideEmpty]
+  );
+
+  const selectCls =
+    'h-9 appearance-none rounded-lg border border-[#E2E8F0] bg-white pl-3 pr-8 text-xs font-semibold text-[#0F172A] shadow-2xs transition hover:border-[#CBD5E1] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15';
+  const dateInputCls =
+    'h-9 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-medium text-[#0F172A] shadow-2xs transition hover:border-[#CBD5E1] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15';
+
+  const summaryCards = [
+    { label: 'Calls Made', value: String(total.calls), accent: 'text-[#0F172A]' },
+    { label: 'New Leads', value: String(total.leads), accent: 'text-[#0F172A]' },
+    { label: 'Orders', value: String(total.orders), accent: 'text-[#0F172A]' },
+    { label: 'Magnets Sold', value: String(total.magnets), accent: 'text-[#0F172A]' },
+    { label: 'Total Sales', value: lkr(total.sales), accent: 'text-[#2563EB]' },
+    {
+      label: 'Commission',
+      value: total.commission === null ? '—' : lkr(total.commission),
+      accent: 'text-emerald-600',
+    },
+  ];
 
   return (
-    <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
-      <div className="flex flex-col gap-3 border-b border-[#E2E8F0] px-4 py-3 sm:flex-row sm:items-center">
+    <section className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-2xs">
+      {/* Header & Filters */}
+      <div className="flex flex-col gap-3 border-b border-[#E2E8F0] bg-white px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-3">
-          <span className="flex size-9 items-center justify-center rounded-xl bg-blue-50 text-[#2563EB]"><CalendarDays size={18} /></span>
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#2563EB]">
+            <CalendarDays size={18} />
+          </span>
           <div>
-            <h2 className="text-sm font-bold text-[#0F172A]">History</h2>
-            <p className="text-xs text-[#64748B]">{isAdmin ? 'Calls, leads, sales and commission for the team or one user.' : 'Your calls, leads, sales and commission.'}</p>
+            <h2 className="text-sm font-bold text-[#0F172A]">Activity History</h2>
+            <p className="text-xs text-[#64748B]">
+              {isAdmin ? 'Calls, leads, sales and commission for the team or an individual.' : 'Your calls, leads, sales and commission.'}
+            </p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+
+        <div className="flex flex-wrap items-center gap-2.5">
           {isAdmin && (
-            <select value={who} onChange={(e) => setWho(e.target.value)} className={`${inputCls} w-44`} aria-label="User">
-              <option value="all">All users</option>
-              {users.map((u) => <option key={u.username} value={u.username}>{u.name}</option>)}
-            </select>
-          )}
-          {period === 'custom' && (
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#64748B]">
-              <input type="date" value={from} max={dayKey(new Date())} onChange={(e) => e.target.value && setFrom(e.target.value)} className={`${inputCls} w-36`} aria-label="From date" />
-              <span>to</span>
-              <input type="date" value={to} max={dayKey(new Date())} onChange={(e) => e.target.value && setTo(e.target.value)} className={`${inputCls} w-36`} aria-label="To date" />
+            <div className="relative">
+              <Users size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B]" />
+              <select
+                value={who}
+                onChange={(e) => setWho(e.target.value)}
+                className={`${selectCls} w-44 pl-8`}
+                aria-label="Filter by user"
+              >
+                <option value="all">All users</option>
+                {users.map((u) => (
+                  <option key={u.username} value={u.username}>
+                    {u.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B]" />
             </div>
           )}
-          <div className="inline-flex rounded-xl border border-[#E2E8F0] bg-white p-1">
-            {PERIODS.map((p) => (
-              <button key={p.key} type="button" onClick={() => setPeriod(p.key)} className={`h-8 rounded-lg px-3 text-xs font-bold ${period === p.key ? 'bg-[#2563EB] text-white' : 'text-[#64748B] hover:bg-slate-50'}`}>{p.label}</button>
-            ))}
+
+          <div className="relative">
+            <select
+              value={period}
+              onChange={(e) => setPeriod(e.target.value as Period)}
+              className={`${selectCls} w-36`}
+              aria-label="Filter by period"
+            >
+              {PERIODS.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B]" />
           </div>
+
+          {period === 'custom' && (
+            <div className="flex items-center gap-1.5 text-xs font-medium text-[#64748B]">
+              <input
+                type="date"
+                value={from}
+                max={dayKey(new Date())}
+                onChange={(e) => e.target.value && setFrom(e.target.value)}
+                className={`${dateInputCls} w-36`}
+                aria-label="From date"
+              />
+              <span>to</span>
+              <input
+                type="date"
+                value={to}
+                max={dayKey(new Date())}
+                onChange={(e) => e.target.value && setTo(e.target.value)}
+                className={`${dateInputCls} w-36`}
+                aria-label="To date"
+              />
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setHideEmpty((v) => !v)}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition ${
+              hideEmpty
+                ? 'border-[#2563EB] bg-blue-50 text-[#2563EB]'
+                : 'border-[#E2E8F0] bg-white text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+            }`}
+          >
+            <Filter size={13} />
+            <span>{hideEmpty ? 'Active only' : 'All days'}</span>
+          </button>
         </div>
       </div>
+
+      {/* Summary KPI Strip */}
+      <div className="grid grid-cols-2 gap-3 border-b border-[#E2E8F0] bg-[#F8FAFC]/70 px-5 py-3.5 sm:grid-cols-3 lg:grid-cols-6">
+        {summaryCards.map((c) => (
+          <div key={c.label} className="rounded-xl border border-[#E2E8F0]/80 bg-white px-3.5 py-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">{c.label}</p>
+            <p className={`mt-1 text-base font-bold tabular-nums ${c.accent}`}>{c.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Table */}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] border-collapse text-left">
           <thead>
-            <tr className="bg-[#F8FAFC]">
-              {heads.map((h, i) => (
-                <th key={h} className={`px-4 py-3 text-xs font-bold uppercase tracking-wider text-[#64748B] ${i > 0 ? 'text-right' : ''}`}>{h}</th>
+            <tr className="border-b border-[#E2E8F0] bg-white">
+              {heads.map((h) => (
+                <th
+                  key={h}
+                  className="border-r border-[#E2E8F0] px-4 py-3 text-xs font-medium text-[#64748B] last:border-r-0"
+                >
+                  {h}
+                </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#F1F5F9]">
-            {rows.length === 0 ? (
-              <tr><td colSpan={7} className="py-10 text-center text-xs text-[#94A3B8]">No activity in this period.</td></tr>
+          <tbody className="divide-y divide-[#E2E8F0]">
+            {visibleRows.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="py-12 text-center text-xs font-medium text-[#94A3B8]">
+                  No activity recorded in this period.
+                </td>
+              </tr>
             ) : (
-              rows.map((r) => {
+              visibleRows.map((r) => {
                 const empty = !r.calls && !r.leads && !r.orders && !r.sales;
                 return (
-                  <tr key={r.key} className={empty ? 'opacity-50' : 'hover:bg-[#F8FAFC]/80'}>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-[#0F172A]">{r.label}</td>
-                    <td className="px-4 py-3 text-right text-xs text-[#0F172A]">{r.calls}</td>
-                    <td className="px-4 py-3 text-right text-xs text-[#0F172A]">{r.leads}</td>
-                    <td className="px-4 py-3 text-right text-xs text-[#0F172A]">{r.orders}</td>
-                    <td className="px-4 py-3 text-right text-xs text-[#0F172A]">{r.magnets}</td>
-                    <td className="px-4 py-3 text-right text-xs font-semibold text-[#0F172A]">{lkr(r.sales)}</td>
-                    <td className="px-4 py-3 text-right text-xs font-bold text-emerald-600">{r.commission === null ? '-' : lkr(r.commission)}</td>
+                  <tr
+                    key={r.key}
+                    className={`transition-colors ${
+                      empty
+                        ? 'bg-white text-[#94A3B8] hover:bg-[#F8FAFC]'
+                        : 'bg-white hover:bg-[#E6F0EE]/60'
+                    }`}
+                  >
+                    <td className={`whitespace-nowrap border-r border-[#E2E8F0] px-4 py-3 text-xs font-medium ${empty ? 'text-[#94A3B8]' : 'text-[#0F172A]'}`}>
+                      {r.label}
+                    </td>
+                    <td className={`border-r border-[#E2E8F0] px-4 py-3 text-xs tabular-nums ${empty ? 'text-[#94A3B8]' : 'text-[#0F172A]'}`}>
+                      {r.calls}
+                    </td>
+                    <td className={`border-r border-[#E2E8F0] px-4 py-3 text-xs tabular-nums ${empty ? 'text-[#94A3B8]' : 'text-[#0F172A]'}`}>
+                      {r.leads}
+                    </td>
+                    <td className={`border-r border-[#E2E8F0] px-4 py-3 text-xs tabular-nums ${empty ? 'text-[#94A3B8]' : 'text-[#0F172A]'}`}>
+                      {r.orders}
+                    </td>
+                    <td className={`border-r border-[#E2E8F0] px-4 py-3 text-xs tabular-nums ${empty ? 'text-[#94A3B8]' : 'text-[#0F172A]'}`}>
+                      {r.magnets}
+                    </td>
+                    <td className={`border-r border-[#E2E8F0] px-4 py-3 text-xs tabular-nums ${empty ? 'text-[#94A3B8]' : 'font-medium text-[#0F172A]'}`}>
+                      {lkr(r.sales)}
+                    </td>
+                    <td className={`px-4 py-3 text-xs tabular-nums ${r.commission === null ? 'text-[#94A3B8]' : 'font-semibold text-emerald-600'}`}>
+                      {r.commission === null ? '—' : lkr(r.commission)}
+                    </td>
                   </tr>
                 );
               })
             )}
           </tbody>
-          {rows.length > 0 && (
+          {visibleRows.length > 0 && (
             <tfoot>
               <tr className="border-t-2 border-[#E2E8F0] bg-[#F8FAFC]">
-                <td className="px-4 py-3 text-xs font-bold text-[#0F172A]">{total.label}</td>
-                <td className="px-4 py-3 text-right text-xs font-bold text-[#0F172A]">{total.calls}</td>
-                <td className="px-4 py-3 text-right text-xs font-bold text-[#0F172A]">{total.leads}</td>
-                <td className="px-4 py-3 text-right text-xs font-bold text-[#0F172A]">{total.orders}</td>
-                <td className="px-4 py-3 text-right text-xs font-bold text-[#0F172A]">{total.magnets}</td>
-                <td className="px-4 py-3 text-right text-xs font-bold text-[#0F172A]">{lkr(total.sales)}</td>
-                <td className="px-4 py-3 text-right text-xs font-bold text-emerald-600">{total.commission === null ? '-' : lkr(total.commission)}</td>
+                <td className="border-r border-[#E2E8F0] px-4 py-3 text-xs font-bold text-[#0F172A]">{total.label}</td>
+                <td className="border-r border-[#E2E8F0] px-4 py-3 text-xs font-bold tabular-nums text-[#0F172A]">{total.calls}</td>
+                <td className="border-r border-[#E2E8F0] px-4 py-3 text-xs font-bold tabular-nums text-[#0F172A]">{total.leads}</td>
+                <td className="border-r border-[#E2E8F0] px-4 py-3 text-xs font-bold tabular-nums text-[#0F172A]">{total.orders}</td>
+                <td className="border-r border-[#E2E8F0] px-4 py-3 text-xs font-bold tabular-nums text-[#0F172A]">{total.magnets}</td>
+                <td className="border-r border-[#E2E8F0] px-4 py-3 text-xs font-bold tabular-nums text-[#2563EB]">{lkr(total.sales)}</td>
+                <td className="px-4 py-3 text-xs font-bold tabular-nums text-emerald-600">
+                  {total.commission === null ? '—' : lkr(total.commission)}
+                </td>
               </tr>
             </tfoot>
           )}
         </table>
       </div>
-      {capped && <p className="border-t border-[#F1F5F9] px-4 py-2 text-[11px] text-amber-600">Showing the first {MAX_CUSTOM_DAYS} days of the selected range. Pick a shorter range to see the rest.</p>}
-      {period === 'custom' && <p className="border-t border-[#F1F5F9] px-4 py-2 text-[11px] text-[#94A3B8]">Commission = each sale x the commission rate of that user's month (set by the user's total sales for the whole month).</p>}
-      {period !== 'year' && period !== 'custom' && <p className="border-t border-[#F1F5F9] px-4 py-2 text-[11px] text-[#94A3B8]">Commission is worked out per month, so it shows on the Month total and in Year view.</p>}
+
+      {/* Footer Notes */}
+      {(capped || period !== 'year') && (
+        <div className="border-t border-[#E2E8F0] bg-[#F8FAFC]/50 px-5 py-2.5 text-[11px] text-[#64748B]">
+          {capped && (
+            <p className="font-medium text-amber-600">
+              Showing the first {MAX_CUSTOM_DAYS} days of the selected range. Pick a shorter range to see the rest.
+            </p>
+          )}
+          {period === 'custom' ? (
+            <p>Commission = each sale × the commission rate of that user&apos;s month (set by the user&apos;s total sales for the whole month).</p>
+          ) : (
+            period !== 'year' && (
+              <p>Commission is calculated monthly, so it appears on the Month total and in Year view.</p>
+            )
+          )}
+        </div>
+      )}
     </section>
   );
 }

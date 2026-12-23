@@ -5,7 +5,7 @@ export const LEADS_KEY = 'magnify-crm-leads';
 export const TARGETS_KEY = 'magnify-crm-targets';
 const CHANNEL = 'magnify-crm';
 
-export const LEAD_TYPES = ['Lead', 'Event', 'Gift shop', 'Studio', 'DJ', 'Event hall'] as const;
+export const LEAD_TYPES = ['Lead', 'Event', 'Gift shop', 'Studio', 'DJ', 'Event hall', 'Influencer'] as const;
 export const SOURCES = ['Google Maps', 'Referral', 'Facebook', 'Instagram', 'Walk-in', 'Other'] as const;
 export const CALL_STATUSES = ['Answered', 'Not Contacted', 'No Answer', 'Wrong Number'] as const;
 export const RESULTS = ['Callback', 'Order Discussion', 'No Response', 'Interested', 'Converted'] as const;
